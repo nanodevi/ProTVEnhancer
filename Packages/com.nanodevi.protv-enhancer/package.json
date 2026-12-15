@@ -1,0 +1,19 @@
+{
+  "name": "com.nanodevi.protv-enhancer",
+  "displayName": "ProTV Enhancer",
+  "version": "1.0.0",
+  "unity": "2022.3",
+  "description": "ProTV 点播队列、中文标题、播放超时恢复与 SleepMusicPlayer 歌词弹幕联动。",
+  "author": {
+    "name": "nanodevi",
+    "url": "https://github.com/nanodevi"
+  },
+  "documentationUrl": "https://github.com/nanodevi/ProTVEnhancer#readme",
+  "changelogUrl": "https://github.com/nanodevi/ProTVEnhancer/releases",
+  "url": "https://github.com/nanodevi/ProTVEnhancer/releases/download/v1.0.0/com.nanodevi.protv-enhancer-1.0.0.zip",
+  "vpmDependencies": {
+    "dev.architech.protv": "3.0.0-beta.29.4",
+    "com.vrchat.worlds": ">=3.8.1",
+    "com.nanodevi.sleep-music-player": ">=1.2.0 <2.0.0"
+  }
+}

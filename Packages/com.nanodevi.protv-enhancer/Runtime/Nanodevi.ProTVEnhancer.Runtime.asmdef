@@ -1,0 +1,17 @@
+{
+  "name": "Nanodevi.ProTVEnhancer.Runtime",
+  "references": [
+    "ArchiTech.ProTV.Runtime",
+    "ArchiTech.SDK.Runtime",
+    "SleepMusicPlayer.Runtime",
+    "UdonSharp.Runtime",
+    "VRC.Udon",
+    "UnityEngine.UI",
+    "VRC.SDKBase",
+    "VRC.SDK3",
+    "VRC.Udon.Serialization.OdinSerializer",
+    "Unity.TextMeshPro"
+  ],
+  "includePlatforms": [],
+  "autoReferenced": true
+}
