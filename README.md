@@ -5,11 +5,11 @@
 ## 安装
 
 1. 在 VCC 或 ALCOM 中添加 [幻梦幻不梦蝶的统一源](https://nanodevi.github.io/vpm/) 和 [ArchiTech 的 ProTV 源](https://vpm.techanon.dev/index.json)。安装源地址分别是 `https://nanodevi.github.io/vpm/index.json` 和 `https://vpm.techanon.dev/index.json`。
-2. 在世界项目中安装 **ProTV Enhancer**。1.0.0 按 ProTV `3.0.0-beta.29.4` 的控件结构开发，依赖 SleepMusicPlayer 1.2.x 或更高的 1.x 版本。安装包不含 ProTV 源码。
+2. 在世界项目中安装 **ProTV Enhancer**。1.0.1 按 ProTV `3.0.0-beta.29.4` 的控件结构开发，依赖 SleepMusicPlayer 1.2.1 或更高的 1.x 版本。安装包不含 ProTV 源码。
 3. 把 `Simple (ProTV)` 拖进场景并选中。使用 **Tools → 幻梦幻不梦蝶 → ProTV 增强 → 一键安装控制台与 SleepMusic**。安装器会复用现有舞台，也能找到同场景中明确绑定给这台 ProTV 的独立舞台。没有舞台时会创建纯歌词舞台并适配屏幕。
 4. 在自动打开的设置窗口里选用默认接口，或填写自己的 API 基础域名和路径。使用 `/play?url=` 接口时，可以点击对应的直链和封面模板按钮。检查预览后点击 **一键替换并同步到场景**，保存场景。
 
-只需要队列和播放恢复时，使用同一菜单下的 **检查并安装控制台**。之后把纯舞台绑定给这台 ProTV 即可连接队列。也可以先绑定舞台再安装增强。同步通知需要配套的新版 SleepMusicPlayer，旧版改完接口后请再执行一次检查安装。
+只需要队列和播放恢复时，使用同一菜单下的 **检查并安装控制台**。之后把纯舞台绑定给这台 ProTV 即可连接队列。也可以先绑定舞台再安装增强。
 
 **升级现有播放器**时，选中原 ProTV 执行一次检查安装即可修复输入框、切歌事件和译文引用。修改接口后，主输入框默认值、队列及舞台前缀会一起更新。已有的完整链接会保留。进入运行模式后可确认主输入框前缀与设置窗口的预览一致。
 
