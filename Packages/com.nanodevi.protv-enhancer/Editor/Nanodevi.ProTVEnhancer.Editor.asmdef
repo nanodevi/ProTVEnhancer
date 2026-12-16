@@ -4,6 +4,7 @@
     "ArchiTech.ProTV.Runtime",
     "ArchiTech.SDK.Runtime",
     "SleepMusicPlayer.Runtime",
+    "SleepMusicPlayer.Editor",
     "UdonSharp.Runtime",
     "VRC.Udon",
     "UnityEngine.UI",
