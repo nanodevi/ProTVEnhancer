@@ -80,10 +80,9 @@ public class MoonNookQueue : TVPlugin
     public void _Submit()
     {
         VRCUrl main = mainInput.GetUrl();
-        VRCUrl alt = altInput.GetUrl();
-        if (VRCUrl.IsNullOrEmpty(main) || main.Get() == prefix.Get()) main = alt;
+        VRCUrl alt = AlternateUrl();
+        if (VRCUrl.IsNullOrEmpty(main) || IsPlaceholder(main)) main = alt;
         if (VRCUrl.IsNullOrEmpty(main)) return;
-        if (VRCUrl.IsNullOrEmpty(alt)) alt = VRCUrl.Empty;
         if (IncompleteLink(main) || IncompleteLink(alt))
         {
             Message("链接不完整，请粘贴包含 https:// 的完整地址");
@@ -135,11 +134,28 @@ public class MoonNookQueue : TVPlugin
             _pending, _sentMain, _sentAlt, Caption(_sentTitle));
     }
 
+    private bool IsPlaceholder(VRCUrl url)
+    {
+        return !VRCUrl.IsNullOrEmpty(prefix) && url.Get() == prefix.Get();
+    }
+
+    private VRCUrl AlternateUrl()
+    {
+        // An older installation may still have the default prefix in the hidden alternate field.
+        VRCUrl alt = altInput.GetUrl();
+        return VRCUrl.IsNullOrEmpty(alt) || IsPlaceholder(alt) ? VRCUrl.Empty : alt;
+    }
+
+    private bool IsGateway(string url)
+    {
+        return !VRCUrl.IsNullOrEmpty(prefix) && url.StartsWith(prefix.Get());
+    }
+
     private bool IncompleteLink(VRCUrl url)
     {
         if (VRCUrl.IsNullOrEmpty(url)) return false;
         string value = url.Get();
-        bool gateway = !VRCUrl.IsNullOrEmpty(prefix) && value.StartsWith(prefix.Get());
+        bool gateway = IsGateway(value);
         if (gateway) value = value.Substring(prefix.Get().Length);
         string lower = value.ToLower();
         if (gateway && (lower.StartsWith("https%3a%2f%2f") || lower.StartsWith("http%3a%2f%2f")))
@@ -175,22 +191,14 @@ public class MoonNookQueue : TVPlugin
         int result = Lookup(caller.playerId, token);
         if (result == 0)
         {
-            if (VRCUrl.IsNullOrEmpty(main) || main.Get() == prefix.Get() || alt == null ||
+            if (VRCUrl.IsNullOrEmpty(main) || IsPlaceholder(main) || alt == null ||
                 IncompleteLink(main) || IncompleteLink(alt)) result = -2;
             else if ((tv.IsLocked && !tv._IsAuthorized(caller)) ||
                 !tv._CheckDomainWhitelist(main.Get(), alt.Get())) result = -1;
             else if (_count < Capacity)
             {
-                int i = _count++;
-                _ids[i] = ++_serial;
-                _tokens[i] = token;
-                _authors[i] = caller.playerId;
-                _names[i] = caller.displayName;
-                _main[i] = main;
-                _alt[i] = alt;
-                _titles[i] = title;
-                _retryAt[i] = 0f;
-                result = i + 1;
+                SetEntry(_count, caller, token, main, alt, title);
+                result = ++_count;
                 Publish();
             }
         }
@@ -198,6 +206,19 @@ public class MoonNookQueue : TVPlugin
         if (caller.isLocal) Receipt(token, result);
         else if (result > 0) RequestSerialization();
         else SendCustomNetworkEvent(NetworkEventTarget.All, nameof(QueueReceipt), caller.playerId, token, result);
+    }
+
+    private void SetEntry(int i, VRCPlayerApi caller, int token, VRCUrl main, VRCUrl alt, string title)
+    {
+        _ids[i] = ++_serial;
+        _tokens[i] = token;
+        _authors[i] = caller.playerId;
+        _names[i] = caller.displayName;
+        _main[i] = main;
+        _alt[i] = alt;
+        _titles[i] = title;
+        _titleFailures[i] = 0;
+        _retryAt[i] = 0f;
     }
 
     [NetworkCallable]
@@ -218,7 +239,7 @@ public class MoonNookQueue : TVPlugin
         }
         // Never erase a new edit that was entered while the previous request was in flight.
         if ((VRCUrl.IsNullOrEmpty(mainInput.GetUrl()) ? "" : mainInput.GetUrl().Get()) == _sentInput &&
-            (VRCUrl.IsNullOrEmpty(altInput.GetUrl()) ? "" : altInput.GetUrl().Get()) == _sentAlt.Get() &&
+            AlternateUrl().Get() == _sentAlt.Get() &&
             titleInput.text == _sentTitle)
         {
             mainInput.SetUrl(prefix);
@@ -285,14 +306,21 @@ public class MoonNookQueue : TVPlugin
         // Only replace a title we recognize, never another message or a decoder error.
         string title = tv.title;
         string shown = info.text;
-        if (shown != title && shown != _displayedTitle) return;
+        bool direct = string.IsNullOrWhiteSpace(title) && Matches() && !IsGateway(_main[0].Get());
+        // MediaControls writes the domain when ProTV has no title.
+        if (shown != title && shown != _displayedTitle && !(direct && shown == tv._GetUrlDomain())) return;
         string status = PlaybackStatus();
         if (status != "")
         {
             info.text = status;
             return;
         }
-        if (string.IsNullOrEmpty(title) || shown != title || !Matches()) return;
+        if (direct)
+        {
+            if (shown == _displayedTitle) return;
+            title = string.IsNullOrWhiteSpace(_titles[0]) ? LinkLabel(_main[0].Get()) : _titles[0];
+        }
+        else if (string.IsNullOrEmpty(title) || shown != title || !Matches()) return;
         info.text = _displayedTitle = "[" + _names[0] + "] " + title;
     }
 
@@ -355,6 +383,19 @@ public class MoonNookQueue : TVPlugin
         }
     }
 
+    private void CopyEntry(int from, int to)
+    {
+        _ids[to] = _ids[from];
+        _tokens[to] = _tokens[from];
+        _main[to] = _main[from];
+        _alt[to] = _alt[from];
+        _titles[to] = _titles[from];
+        _titleFailures[to] = _titleFailures[from];
+        _retryAt[to] = _retryAt[from];
+        _authors[to] = _authors[from];
+        _names[to] = _names[from];
+    }
+
     private void Drop(int index)
     {
         _donePlayers[_doneCursor] = _authors[index];
@@ -367,18 +408,7 @@ public class MoonNookQueue : TVPlugin
             _mismatchSince = 0f;
         }
         _count--;
-        for (int i = index; i < _count; i++)
-        {
-            _ids[i] = _ids[i + 1];
-            _tokens[i] = _tokens[i + 1];
-            _main[i] = _main[i + 1];
-            _alt[i] = _alt[i + 1];
-            _titles[i] = _titles[i + 1];
-            _titleFailures[i] = _titleFailures[i + 1];
-            _retryAt[i] = _retryAt[i + 1];
-            _authors[i] = _authors[i + 1];
-            _names[i] = _names[i + 1];
-        }
+        for (int i = index; i < _count; i++) CopyEntry(i + 1, i);
         _ids[_count] = _authors[_count] = _tokens[_count] = 0;
         _main[_count] = _alt[_count] = VRCUrl.Empty;
         _names[_count] = _titles[_count] = "";
@@ -401,6 +431,35 @@ public class MoonNookQueue : TVPlugin
     {
         return _active != 0 && _count > 0 && _ids[0] == _active && _revision == Revision() &&
             _main[0].Get() == tv.urlMain.Get();
+    }
+
+    public override void _TvMediaChange() => TrackDirectPlayback();
+
+    // Native MediaControls can start a URL without calling _Submit. Register the load
+    // already accepted by ProTV without requesting another load or consuming a queued request.
+    private void TrackDirectPlayback()
+    {
+        if (!InCharge() || Matches() || tv.IsInitialAutoplay || VRCUrl.IsNullOrEmpty(tv.urlMain) ||
+            IsGateway(tv.urlMain.Get()) || tv.addedBy != localPlayer.displayName) return;
+        int revision = Revision();
+        if (revision <= 0 || revision <= _revision || !tv.CanPlayMedia ||
+            !tv._CheckDomainWhitelist(tv.urlMain.Get(), tv.urlAlt.Get())) return;
+        // A native load may have interrupted a submitted item. Keep that request
+        // first in line. Only a previous native load (token zero) can be replaced.
+        if (_active == 0 || _tokens[0] != 0)
+        {
+            if (_count >= Capacity) return;
+            for (int i = _count; i > 0; i--) CopyEntry(i - 1, i);
+            _count++;
+        }
+        VRCUrl alt = tv.urlAlt.Get() == tv.urlMain.Get() ? VRCUrl.Empty : tv.urlAlt;
+        SetEntry(0, localPlayer, 0, tv.urlMain, alt, Caption(tv.title));
+        _active = _ids[0];
+        _revision = revision;
+        _stopped = false;
+        _failed = 0;
+        _mismatchSince = 0f;
+        Publish();
     }
 
     private void StartHead()
@@ -501,6 +560,8 @@ public class MoonNookQueue : TVPlugin
         ClearInterruption();
         SyncCurrentTitle();
         Draw();
+        // MediaControls may refresh the domain after this plugin's play callback.
+        SendCustomEventDelayedFrames(nameof(_ShowSubmitter), 1);
     }
     public override void _TvPause()
     {
@@ -583,7 +644,13 @@ public class MoonNookQueue : TVPlugin
                     Networking.SetOwner(localPlayer, gameObject);
                 }
             }
-            else if (_count > 0) _ResumeQueue();
+            else
+            {
+                // MediaChange may have arrived before the queue ownership transfer settled.
+                if ((_active == 0 || Revision() > _revision) && !tv.IsLoadingMedia && !tv.IsStopped && !tv.IsEnded &&
+                    tv.errorState == TVErrorState.NONE) TrackDirectPlayback();
+                if (_count > 0) _ResumeQueue();
+            }
         }
     }
 
@@ -699,7 +766,7 @@ public class MoonNookQueue : TVPlugin
     {
         if (!init || !tv.isReady || stage == null) return 0;
         bool current = InCharge() && !_stopped && Matches() && !tv.IsLoadingMedia && !tv.IsStopped &&
-            !tv.IsEnded && _titles[0] == "" && _main[0].Get().StartsWith(prefix.Get());
+            !tv.IsEnded && _titles[0] == "" && IsGateway(_main[0].Get());
         int task = stage._TextPriority(current);
         // 1 music, 2 current video title, 3 upcoming titles, 4 comments only.
         if (task == 1 || task == 2) return task;
@@ -711,7 +778,7 @@ public class MoonNookQueue : TVPlugin
             for (int i = first; i < end; i++)
             {
                 if (_titles[i] != "" || _titleFailures[i] >= MaxTitleAttempts ||
-                    Time.time < _retryAt[i] || !_main[i].Get().StartsWith(prefix.Get())) continue;
+                    Time.time < _retryAt[i] || !IsGateway(_main[i].Get())) continue;
                 _candidate = i;
                 return 3;
             }
@@ -737,6 +804,12 @@ public class MoonNookQueue : TVPlugin
         if (string.IsNullOrWhiteSpace(text)) return "";
         text = text.Trim().Replace("\r", " ").Replace("\n", " ");
         return text.Length > 160 ? text.Substring(0, 159) + "…" : text;
+    }
+
+    private string LinkLabel(string url)
+    {
+        // Keep the filename or ID visible when several items share a long URL prefix.
+        return url.Length <= 60 ? url : url.Substring(0, 32) + "…" + url.Substring(url.Length - 27);
     }
 
     private string ReadTitle(string json)
@@ -830,15 +903,17 @@ public class MoonNookQueue : TVPlugin
             else if (tv.IsPaused) status = "已暂停";
             numbers[row].text = row == 0 ? status : (i - head + 1).ToString("00");
             string title = _titles[i];
-            if (string.IsNullOrEmpty(title))
+            if (string.IsNullOrWhiteSpace(title))
             {
-                if (stage != null && !VRCUrl.IsNullOrEmpty(prefix) && _main[i].Get().StartsWith(prefix.Get()))
-                    title = _titleFailures[i] >= MaxTitleAttempts ? "标题获取失败" :
-                        (_titleFailures[i] > 0 ? "正在重试获取标题…" :
-                        (i >= head + 2 ? "等待获取标题" : "正在获取标题…"));
-                else title = "未提供标题  ·  " + tv._GetUrlDomain(_main[i].Get());
+                string url = _main[i].Get();
+                bool gateway = IsGateway(url);
+                if (stage != null && gateway && _titleFailures[i] < MaxTitleAttempts)
+                    title = _titleFailures[i] > 0 ? "正在重试获取标题…" :
+                        (i >= head + 2 ? "等待获取标题" : "正在获取标题…");
+                else title = LinkLabel(gateway ? url.Substring(prefix.Get().Length) : url);
             }
-            titles[row].text = title.Length > 42 ? title.Substring(0, 41) + "…" : title;
+            else if (title.Length > 42) title = title.Substring(0, 41) + "…";
+            titles[row].text = title;
             people[row].text = _names[i];
             remove[row].gameObject.SetActive(Allowed(localPlayer, i));
         }
