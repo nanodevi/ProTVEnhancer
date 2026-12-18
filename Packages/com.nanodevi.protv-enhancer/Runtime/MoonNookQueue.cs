@@ -27,6 +27,9 @@ public class MoonNookQueue : TVPlugin
     public Button[] remove;
     public Button previous, next;
     public GameObject empty;
+    private Image _urlIcon;
+    private Text _urlText;
+    private float _urlTextAlpha;
 
     private const int Capacity = 20;
     [UdonSynced] private int _count, _serial, _active;
@@ -66,8 +69,37 @@ public class MoonNookQueue : TVPlugin
             _titles[i] = _names[i] = "";
         }
         base.Start();
+        if (mainInput != null && !VRCUrl.IsNullOrEmpty(prefix))
+        {
+            if (mainInput.placeholder != null) _urlIcon = mainInput.placeholder.GetComponent<Image>();
+            _urlText = mainInput.textComponent;
+            if (_urlText != null) _urlTextAlpha = _urlText.color.a;
+        }
         Draw();
         SendCustomEventDelayedSeconds(nameof(_Tick), .5f);
+    }
+
+    private void LateUpdate()
+    {
+        // Unity hides the placeholder for any nonempty value, including the default prefix.
+        // Leave the actual URL and caret alone, and keep unsubmitted edits visible.
+        if (_urlIcon == null || _urlText == null || !mainInput.isActiveAndEnabled) return;
+        bool focused = mainInput.isFocused;
+        Color color = _urlText.color;
+        if (!focused && _urlIcon.enabled && color.a == 0f) return;
+        bool showIcon = false;
+        if (!focused)
+        {
+            VRCUrl value = mainInput.GetUrl();
+            showIcon = VRCUrl.IsNullOrEmpty(value) || IsPlaceholder(value);
+        }
+        float alpha = showIcon ? 0f : _urlTextAlpha;
+        if (color.a != alpha)
+        {
+            color.a = alpha;
+            _urlText.color = color;
+        }
+        if (_urlIcon.enabled != showIcon) _urlIcon.enabled = showIcon;
     }
 
     public void _EndEdit()
@@ -507,7 +539,8 @@ public class MoonNookQueue : TVPlugin
 
     public void _AfterFailure()
     {
-        if (!InCharge() || _stopped || _failed == 0 || _failed != _active || !Matches() ||
+        // Reload reuses the current URL revision. Keep its request until we can advance.
+        if (_count < 2 || !InCharge() || _stopped || _failed == 0 || _failed != _active || !Matches() ||
             tv.IsLoadingMedia || Networking.GetServerTimeInMilliseconds() - _failedAt < 3000) return;
         if (Recovered()) return;
         Drop(0);
@@ -596,7 +629,12 @@ public class MoonNookQueue : TVPlugin
         Publish();
     }
 
-    public override void _TvLoading() => Draw();
+    public override void _TvLoading()
+    {
+        // A manual reload starts a fresh attempt, including a fresh grace period if it fails.
+        if (_failed != 0) ClearInterruption();
+        Draw();
+    }
     public override void _TvReady() => _ResumeQueue();
     public override void _TvUnLock() => _ResumeQueue();
     public override void _TvOwnerChange() => WaitForOwner();
